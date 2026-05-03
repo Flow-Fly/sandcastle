@@ -52,6 +52,12 @@ const hooks = {
 // platform-specific binaries and any packages added since the last copy.
 const copyToWorktree = ["node_modules"];
 
+// Role-level agent config. Customize each role independently as needed.
+const agents = {
+  implementer: sandcastle.claudeCode("claude-sonnet-4-6"),
+  reviewer: sandcastle.claudeCode("claude-sonnet-4-6"),
+};
+
 // ---------------------------------------------------------------------------
 // Main loop
 // ---------------------------------------------------------------------------
@@ -76,7 +82,7 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS; iteration++) {
     branchStrategy: { type: "merge-to-head" },
     name: "implementer",
     maxIterations: 100,
-    agent: sandcastle.claudeCode("claude-sonnet-4-6"),
+    agent: agents.implementer,
     promptFile: "./.sandcastle/implement-prompt.md",
   });
 
@@ -105,7 +111,7 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS; iteration++) {
     branchStrategy: { type: "branch", branch },
     name: "reviewer",
     maxIterations: 1,
-    agent: sandcastle.claudeCode("claude-sonnet-4-6"),
+    agent: agents.reviewer,
     promptFile: "./.sandcastle/review-prompt.md",
     // Prompt arguments substitute {{BRANCH}} in review-prompt.md before the
     // agent sees the prompt.

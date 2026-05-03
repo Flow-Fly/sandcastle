@@ -340,6 +340,52 @@ describe("InitService scaffold", () => {
     expect(simpleLoopMain).not.toContain("claudeCode");
   });
 
+  it("multi-agent templates scaffold visible role-level agent config", async () => {
+    const cases: Array<{
+      templateName: string;
+      roles: string[];
+    }> = [
+      {
+        templateName: "sequential-reviewer",
+        roles: ["implementer", "reviewer"],
+      },
+      {
+        templateName: "parallel-planner",
+        roles: ["planner", "implementer", "merger"],
+      },
+      {
+        templateName: "parallel-planner-with-review",
+        roles: ["planner", "implementer", "reviewer", "merger"],
+      },
+    ];
+
+    for (const { templateName, roles } of cases) {
+      const dir = await makeDir();
+      await runScaffold(dir, {
+        templateName,
+        agent: piAgent,
+        model: "claude-sonnet-4-6",
+      });
+
+      const mainTs = await readFile(
+        join(dir, ".sandcastle", "main.mts"),
+        "utf-8",
+      );
+      expect(mainTs, templateName).toContain("const agents = {");
+      expect(mainTs, templateName).not.toContain("agent: sandcastle.");
+      expect(mainTs, templateName).not.toContain("claudeCode");
+
+      for (const role of roles) {
+        expect(mainTs, `${templateName}/${role}`).toContain(
+          `${role}: sandcastle.pi("claude-sonnet-4-6")`,
+        );
+        expect(mainTs, `${templateName}/${role}`).toContain(
+          `agent: agents.${role}`,
+        );
+      }
+    }
+  });
+
   it("blank template produces identical output to default (no template arg)", async () => {
     const dir1 = await makeDir();
     const dir2 = await makeDir();
