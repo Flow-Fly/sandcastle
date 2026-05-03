@@ -14,6 +14,7 @@ import {
   getBacklogManager,
   listSandboxProviders,
   getSandboxProvider,
+  rewriteAgentFactoryModelCalls,
 } from "./InitService.js";
 import type { AgentEntry, ScaffoldOptions } from "./InitService.js";
 import { SANDBOX_REPO_DIR } from "./SandboxFactory.js";
@@ -459,6 +460,64 @@ describe("InitService scaffold", () => {
     const piMainTs = await readScaffoldedMain(piDir);
     expect(piMainTs).not.toContain("model_reasoning_effort");
     expect(piMainTs).not.toContain("effort:");
+  });
+
+  it("preserves role options when applying a model override", () => {
+    const content = `const agents = {
+  planner: sandcastle.codex("gpt-5.5", { effort: "high" }),
+  implementer: sandcastle.codex("gpt-5.5", { effort: "medium" }),
+};`;
+
+    expect(rewriteAgentFactoryModelCalls(content, "codex", "gpt-5.4-mini"))
+      .toBe(`const agents = {
+  planner: sandcastle.codex("gpt-5.4-mini", { effort: "high" }),
+  implementer: sandcastle.codex("gpt-5.4-mini", { effort: "medium" }),
+};`);
+  });
+
+  it("applies a codex model override to every generated role while preserving effort defaults", async () => {
+    const roleEffortsByTemplate = [
+      { templateName: "blank", roles: { default: "medium" } },
+      { templateName: "simple-loop", roles: { worker: "medium" } },
+      {
+        templateName: "sequential-reviewer",
+        roles: { implementer: "medium", reviewer: "medium" },
+      },
+      {
+        templateName: "parallel-planner",
+        roles: { planner: "high", implementer: "medium", merger: "medium" },
+      },
+      {
+        templateName: "parallel-planner-with-review",
+        roles: {
+          planner: "high",
+          implementer: "medium",
+          reviewer: "medium",
+          merger: "medium",
+        },
+      },
+    ] as const;
+
+    for (const { templateName, roles } of roleEffortsByTemplate) {
+      const dir = await makeDir();
+      await runScaffold(dir, {
+        templateName,
+        agent: codexAgent,
+        model: "gpt-5.4-mini",
+      });
+
+      const mainTs = await readScaffoldedMain(dir);
+      expect(mainTs, templateName).not.toContain("gpt-5.5");
+      expect(mainTs, templateName).not.toContain("claude-");
+
+      for (const [role, effort] of Object.entries(roles)) {
+        expect(mainTs, `${templateName}/${role}`).toMatch(
+          new RegExp(
+            `${role}: (?:sandcastle\\.)?codex\\("gpt-5\\.4-mini", \\{ effort: "${effort}" \\}\\)`,
+          ),
+        );
+      }
+    }
   });
 
   it("blank template produces identical output to default (no template arg)", async () => {

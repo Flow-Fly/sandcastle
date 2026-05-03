@@ -547,6 +547,21 @@ const rewriteCodexSubscriptionPlaceholders = (
       usesCodexSubscription ? CODEX_SUBSCRIPTION_READY_HOOK : "",
     );
 
+const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export const rewriteAgentFactoryModelCalls = (
+  content: string,
+  factoryImport: string,
+  model: string,
+): string => {
+  const factoryCallFirstArgRe = new RegExp(
+    `\\b${escapeRegExp(factoryImport)}\\(\\s*["'][^"']+["']`,
+    "g",
+  );
+  return content.replace(factoryCallFirstArgRe, `${factoryImport}("${model}"`);
+};
+
 /**
  * Replace the agent factory import and call in a scaffolded main.ts.
  *
@@ -585,14 +600,10 @@ const rewriteMainTs = (
     // Templates always use claudeCode as the placeholder factory.
     content = content.replace(/\bclaudeCode\b/g, agent.factoryImport);
     content = rewriteSandboxProvider(content, sandboxProvider);
-    // Replace model strings in factory calls: factoryImport("any-model")
-    const factoryCallRe = new RegExp(
-      `${agent.factoryImport}\\(["']([^"']+)["']\\)`,
-      "g",
-    );
-    content = content.replace(
-      factoryCallRe,
-      `${agent.factoryImport}("${model}")`,
+    content = rewriteAgentFactoryModelCalls(
+      content,
+      agent.factoryImport,
+      model,
     );
     if (agent.name === "codex") {
       content = rewriteCodexRoleEffortDefaults(content);
