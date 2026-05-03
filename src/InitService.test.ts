@@ -82,6 +82,14 @@ const runScaffold = (repoDir: string, options?: Partial<ScaffoldOptions>) =>
 const readScaffoldedMain = (repoDir: string) =>
   readFile(join(repoDir, ".sandcastle", "main.mts"), "utf-8");
 
+const escapeForRegExp = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const codexRoleFactoryCallRe = (role: string, model: string, effort: string) =>
+  new RegExp(
+    `${role}: (?:sandcastle\\.)?codex\\("${escapeForRegExp(model)}", \\{ effort: "${effort}" \\}\\)`,
+  );
+
 // ---------------------------------------------------------------------------
 // Agent registry
 // ---------------------------------------------------------------------------
@@ -443,9 +451,7 @@ describe("InitService scaffold", () => {
       const mainTs = await readScaffoldedMain(dir);
       for (const [role, effort] of Object.entries(roles)) {
         expect(mainTs, `${templateName}/${role}`).toMatch(
-          new RegExp(
-            `${role}: (?:sandcastle\\.)?codex\\("gpt-5\\.5", \\{ effort: "${effort}" \\}\\)`,
-          ),
+          codexRoleFactoryCallRe(role, "gpt-5.5", effort),
         );
       }
     }
@@ -490,11 +496,37 @@ describe("InitService scaffold", () => {
 
       for (const [role, effort] of Object.entries(roles)) {
         expect(mainTs, `${templateName}/${role}`).toMatch(
-          new RegExp(
-            `${role}: (?:sandcastle\\.)?codex\\("gpt-5\\.4-mini", \\{ effort: "${effort}" \\}\\)`,
-          ),
+          codexRoleFactoryCallRe(role, "gpt-5.4-mini", effort),
         );
       }
+    }
+  });
+
+  it("applies a non-codex model override across single-agent and multi-agent templates", async () => {
+    const cases = [
+      { templateName: "blank", expectedUses: 1 },
+      { templateName: "simple-loop", expectedUses: 1 },
+      { templateName: "sequential-reviewer", expectedUses: 2 },
+      { templateName: "parallel-planner", expectedUses: 3 },
+      { templateName: "parallel-planner-with-review", expectedUses: 4 },
+    ] as const;
+
+    for (const { templateName, expectedUses } of cases) {
+      const dir = await makeDir();
+      await runScaffold(dir, {
+        templateName,
+        agent: piAgent,
+        model: "custom-whole-workflow-model",
+      });
+
+      const mainTs = await readScaffoldedMain(dir);
+      const factoryCalls = mainTs.match(
+        /(?:sandcastle\.)?pi\("custom-whole-workflow-model"\)/g,
+      );
+
+      expect(factoryCalls, templateName).toHaveLength(expectedUses);
+      expect(mainTs, templateName).not.toContain("claude-opus-4-6");
+      expect(mainTs, templateName).not.toContain("claude-sonnet-4-6");
     }
   });
 
