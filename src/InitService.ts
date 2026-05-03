@@ -611,19 +611,24 @@ const rewriteMainTs = (
 
 type CodexRoleEffort = "medium" | "high";
 
-const CODEX_ROLE_EFFORTS = [
-  ["default", "medium"],
-  ["worker", "medium"],
-  ["planner", "high"],
-  ["implementer", "medium"],
-  ["reviewer", "medium"],
-  ["merger", "medium"],
-] as const satisfies ReadonlyArray<readonly [string, CodexRoleEffort]>;
+const CODEX_DEFAULT_EFFORT_BY_ROLE = {
+  default: "medium",
+  worker: "medium",
+  planner: "high",
+  implementer: "medium",
+  reviewer: "medium",
+  merger: "medium",
+} as const satisfies Record<string, CodexRoleEffort>;
 
-const CODEX_ROLE_EFFORT_BY_ROLE = new Map<string, CodexRoleEffort>(
-  CODEX_ROLE_EFFORTS,
-);
-const CODEX_ROLE_PATTERN = CODEX_ROLE_EFFORTS.map(([role]) => role).join("|");
+type CodexRole = keyof typeof CODEX_DEFAULT_EFFORT_BY_ROLE;
+
+const isCodexRole = (role: string): role is CodexRole =>
+  Object.hasOwn(CODEX_DEFAULT_EFFORT_BY_ROLE, role);
+
+const getCodexDefaultEffort = (role: string): CodexRoleEffort | undefined =>
+  isCodexRole(role) ? CODEX_DEFAULT_EFFORT_BY_ROLE[role] : undefined;
+
+const CODEX_ROLE_PATTERN = Object.keys(CODEX_DEFAULT_EFFORT_BY_ROLE).join("|");
 const CODEX_ROLE_ASSIGNMENT_RE = new RegExp(
   `^(\\s*)(${CODEX_ROLE_PATTERN}): ((?:sandcastle\\.)?codex\\("[^"]+")\\)`,
   "gm",
@@ -633,7 +638,7 @@ const rewriteCodexRoleEffortDefaults = (content: string): string =>
   content.replace(
     CODEX_ROLE_ASSIGNMENT_RE,
     (match, indent: string, role: string, call: string) => {
-      const effort = CODEX_ROLE_EFFORT_BY_ROLE.get(role);
+      const effort = getCodexDefaultEffort(role);
       if (!effort) return match;
       return `${indent}${role}: ${call}, { effort: "${effort}" })`;
     },
