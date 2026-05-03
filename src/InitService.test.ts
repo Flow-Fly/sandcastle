@@ -498,6 +498,33 @@ describe("InitService scaffold", () => {
     }
   });
 
+  it("applies a non-codex model override across single-agent and multi-agent templates", async () => {
+    const cases = [
+      { templateName: "blank", expectedUses: 1 },
+      { templateName: "simple-loop", expectedUses: 1 },
+      { templateName: "parallel-planner", expectedUses: 3 },
+      { templateName: "parallel-planner-with-review", expectedUses: 4 },
+    ] as const;
+
+    for (const { templateName, expectedUses } of cases) {
+      const dir = await makeDir();
+      await runScaffold(dir, {
+        templateName,
+        agent: piAgent,
+        model: "custom-whole-workflow-model",
+      });
+
+      const mainTs = await readScaffoldedMain(dir);
+      const factoryCalls = mainTs.match(
+        /(?:sandcastle\.)?pi\("custom-whole-workflow-model"\)/g,
+      );
+
+      expect(factoryCalls, templateName).toHaveLength(expectedUses);
+      expect(mainTs, templateName).not.toContain("claude-opus-4-6");
+      expect(mainTs, templateName).not.toContain("claude-sonnet-4-6");
+    }
+  });
+
   it("blank template produces identical output to default (no template arg)", async () => {
     const dir1 = await makeDir();
     const dir2 = await makeDir();
