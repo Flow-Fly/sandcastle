@@ -31,12 +31,33 @@ const defaultOptions: ScaffoldOptions = {
   model: "claude-opus-4-6",
 };
 
+const multiAgentTemplateCases: Array<{
+  templateName: string;
+  roles: string[];
+}> = [
+  {
+    templateName: "sequential-reviewer",
+    roles: ["implementer", "reviewer"],
+  },
+  {
+    templateName: "parallel-planner",
+    roles: ["planner", "implementer", "merger"],
+  },
+  {
+    templateName: "parallel-planner-with-review",
+    roles: ["planner", "implementer", "reviewer", "merger"],
+  },
+];
+
 const runScaffold = (repoDir: string, options?: Partial<ScaffoldOptions>) =>
   Effect.runPromise(
     scaffold(repoDir, { ...defaultOptions, ...options }).pipe(
       Effect.provide(NodeFileSystem.layer),
     ),
   );
+
+const readScaffoldedMain = (repoDir: string) =>
+  readFile(join(repoDir, ".sandcastle", "main.mts"), "utf-8");
 
 // ---------------------------------------------------------------------------
 // Agent registry
@@ -341,25 +362,7 @@ describe("InitService scaffold", () => {
   });
 
   it("multi-agent templates scaffold visible role-level agent config", async () => {
-    const cases: Array<{
-      templateName: string;
-      roles: string[];
-    }> = [
-      {
-        templateName: "sequential-reviewer",
-        roles: ["implementer", "reviewer"],
-      },
-      {
-        templateName: "parallel-planner",
-        roles: ["planner", "implementer", "merger"],
-      },
-      {
-        templateName: "parallel-planner-with-review",
-        roles: ["planner", "implementer", "reviewer", "merger"],
-      },
-    ];
-
-    for (const { templateName, roles } of cases) {
+    for (const { templateName, roles } of multiAgentTemplateCases) {
       const dir = await makeDir();
       await runScaffold(dir, {
         templateName,
@@ -367,10 +370,7 @@ describe("InitService scaffold", () => {
         model: "claude-sonnet-4-6",
       });
 
-      const mainTs = await readFile(
-        join(dir, ".sandcastle", "main.mts"),
-        "utf-8",
-      );
+      const mainTs = await readScaffoldedMain(dir);
       expect(mainTs, templateName).toContain("const agents = {");
       expect(mainTs, templateName).not.toContain("agent: sandcastle.");
       expect(mainTs, templateName).not.toContain("claudeCode");
@@ -383,6 +383,28 @@ describe("InitService scaffold", () => {
           `agent: agents.${role}`,
         );
       }
+    }
+  });
+
+  it("multi-agent template runs only reference named agent slots", async () => {
+    for (const { templateName, roles } of multiAgentTemplateCases) {
+      const dir = await makeDir();
+      await runScaffold(dir, {
+        templateName,
+        agent: codexAgent,
+        model: "gpt-5.4-mini",
+      });
+
+      const mainTs = await readScaffoldedMain(dir);
+      const expectedAgentReferences = roles.map((role) => `agents.${role}`);
+      const runAgentReferences = [...mainTs.matchAll(/agent: ([^,\n]+)/g)].map(
+        (match) => match[1],
+      );
+
+      expect(runAgentReferences, templateName).toEqual(expectedAgentReferences);
+      expect(runAgentReferences, templateName).not.toContain(
+        'sandcastle.codex("gpt-5.4-mini")',
+      );
     }
   });
 

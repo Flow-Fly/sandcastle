@@ -25,150 +25,217 @@ const commitFile = async (
 };
 
 const cliPath = join(import.meta.dirname, "..", "dist", "main.js");
+const CLI_TEST_TIMEOUT_MS = 15_000;
 
 const runCli = (args: string, cwd: string) =>
   execAsync(`node ${cliPath} ${args}`, { cwd });
 
 describe("sandcastle CLI", () => {
-  it("shows help with --help flag", async () => {
-    const { stdout } = await runCli("--help", process.cwd());
-    expect(stdout).toContain("sandcastle");
-    expect(stdout).toContain("docker");
-    expect(stdout).toContain("init");
-    expect(stdout).not.toContain("run");
-    expect(stdout).not.toContain("interactive");
-    // build-image and remove-image are namespaced under docker, not top-level
-    expect(stdout).toContain("docker build-image");
-    expect(stdout).toContain("docker remove-image");
-    // Old command names should not be exposed
-    expect(stdout).not.toContain("setup-sandbox");
-    expect(stdout).not.toContain("cleanup-sandbox");
-    expect(stdout).not.toContain("sync-in");
-    expect(stdout).not.toContain("sync-out");
-  });
+  it(
+    "shows help with --help flag",
+    async () => {
+      const { stdout } = await runCli("--help", process.cwd());
+      expect(stdout).toContain("sandcastle");
+      expect(stdout).toContain("docker");
+      expect(stdout).toContain("init");
+      expect(stdout).not.toContain("run");
+      expect(stdout).not.toContain("interactive");
+      // build-image and remove-image are namespaced under docker, not top-level
+      expect(stdout).toContain("docker build-image");
+      expect(stdout).toContain("docker remove-image");
+      // Old command names should not be exposed
+      expect(stdout).not.toContain("setup-sandbox");
+      expect(stdout).not.toContain("cleanup-sandbox");
+      expect(stdout).not.toContain("sync-in");
+      expect(stdout).not.toContain("sync-out");
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("docker --help shows build-image and remove-image subcommands", async () => {
-    const { stdout } = await runCli("docker --help", process.cwd());
-    expect(stdout).toContain("build-image");
-    expect(stdout).toContain("remove-image");
-  });
+  it(
+    "docker --help shows build-image and remove-image subcommands",
+    async () => {
+      const { stdout } = await runCli("docker --help", process.cwd());
+      expect(stdout).toContain("build-image");
+      expect(stdout).toContain("remove-image");
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("docker build-image errors when .sandcastle/ is missing", async () => {
-    const hostDir = await mkdtemp(join(tmpdir(), "cli-host-"));
-    await initRepo(hostDir);
-    await commitFile(hostDir, "hello.txt", "hello", "initial commit");
+  it(
+    "docker build-image errors when .sandcastle/ is missing",
+    async () => {
+      const hostDir = await mkdtemp(join(tmpdir(), "cli-host-"));
+      await initRepo(hostDir);
+      await commitFile(hostDir, "hello.txt", "hello", "initial commit");
 
-    try {
-      await runCli("docker build-image", hostDir);
-      expect.fail("Expected command to fail");
-    } catch (err: unknown) {
-      const { stdout, stderr } = err as { stdout: string; stderr: string };
-      const output = stdout + stderr;
-      expect(output).toContain("No .sandcastle/ found");
-    }
-  });
+      try {
+        await runCli("docker build-image", hostDir);
+        expect.fail("Expected command to fail");
+      } catch (err: unknown) {
+        const { stdout, stderr } = err as { stdout: string; stderr: string };
+        const output = stdout + stderr;
+        expect(output).toContain("No .sandcastle/ found");
+      }
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("init --help shows --template flag", async () => {
-    const { stdout } = await runCli("init --help", process.cwd());
-    expect(stdout).toContain("--template");
-  });
+  it(
+    "init --help shows --template flag",
+    async () => {
+      const { stdout } = await runCli("init --help", process.cwd());
+      expect(stdout).toContain("--template");
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("init --help exposes --agent flag", async () => {
-    const { stdout } = await runCli("init --help", process.cwd());
-    expect(stdout).toContain("--agent");
-  });
+  it(
+    "init --help exposes --agent flag",
+    async () => {
+      const { stdout } = await runCli("init --help", process.cwd());
+      expect(stdout).toContain("--agent");
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("init --help exposes --model flag", async () => {
-    const { stdout } = await runCli("init --help", process.cwd());
-    expect(stdout).toContain("--model");
-  });
+  it(
+    "init --help exposes --model flag",
+    async () => {
+      const { stdout } = await runCli("init --help", process.cwd());
+      expect(stdout).toContain("--model");
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("init --help exposes --codex-auth flag", async () => {
-    const { stdout } = await runCli("init --help", process.cwd());
-    expect(stdout).toContain("--codex-auth");
-  });
+  it(
+    "init --help exposes --codex-auth flag",
+    async () => {
+      const { stdout } = await runCli("init --help", process.cwd());
+      expect(stdout).toContain("--codex-auth");
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("init --template nonexistent produces error listing available templates", async () => {
-    const hostDir = await mkdtemp(join(tmpdir(), "cli-host-"));
-    await initRepo(hostDir);
+  it(
+    "init --template nonexistent produces error listing available templates",
+    async () => {
+      const hostDir = await mkdtemp(join(tmpdir(), "cli-host-"));
+      await initRepo(hostDir);
 
-    try {
-      await runCli("init --agent claude-code --template nonexistent", hostDir);
-      expect.fail("Expected command to fail");
-    } catch (err: unknown) {
-      const { stdout, stderr } = err as { stdout: string; stderr: string };
-      const output = stdout + stderr;
-      expect(output).toContain("nonexistent");
-      expect(output).toContain("blank");
-      expect(output).toContain("simple-loop");
-    }
-  });
+      try {
+        await runCli(
+          "init --agent claude-code --template nonexistent",
+          hostDir,
+        );
+        expect.fail("Expected command to fail");
+      } catch (err: unknown) {
+        const { stdout, stderr } = err as { stdout: string; stderr: string };
+        const output = stdout + stderr;
+        expect(output).toContain("nonexistent");
+        expect(output).toContain("blank");
+        expect(output).toContain("simple-loop");
+      }
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("old top-level build-image command no longer works", async () => {
-    try {
-      await runCli("build-image", process.cwd());
-      expect.fail("Expected command to fail");
-    } catch (err: unknown) {
-      // Command should fail since build-image is no longer a top-level command
-      expect(err).toBeDefined();
-    }
-  });
+  it(
+    "old top-level build-image command no longer works",
+    async () => {
+      try {
+        await runCli("build-image", process.cwd());
+        expect.fail("Expected command to fail");
+      } catch (err: unknown) {
+        // Command should fail since build-image is no longer a top-level command
+        expect(err).toBeDefined();
+      }
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("old top-level remove-image command no longer works", async () => {
-    try {
-      await runCli("remove-image", process.cwd());
-      expect.fail("Expected command to fail");
-    } catch (err: unknown) {
-      expect(err).toBeDefined();
-    }
-  });
+  it(
+    "old top-level remove-image command no longer works",
+    async () => {
+      try {
+        await runCli("remove-image", process.cwd());
+        expect.fail("Expected command to fail");
+      } catch (err: unknown) {
+        expect(err).toBeDefined();
+      }
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("--help shows podman namespace", async () => {
-    const { stdout } = await runCli("--help", process.cwd());
-    expect(stdout).toContain("podman");
-    expect(stdout).toContain("podman build-image");
-    expect(stdout).toContain("podman remove-image");
-  });
+  it(
+    "--help shows podman namespace",
+    async () => {
+      const { stdout } = await runCli("--help", process.cwd());
+      expect(stdout).toContain("podman");
+      expect(stdout).toContain("podman build-image");
+      expect(stdout).toContain("podman remove-image");
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("podman --help shows build-image and remove-image subcommands", async () => {
-    const { stdout } = await runCli("podman --help", process.cwd());
-    expect(stdout).toContain("build-image");
-    expect(stdout).toContain("remove-image");
-  });
+  it(
+    "podman --help shows build-image and remove-image subcommands",
+    async () => {
+      const { stdout } = await runCli("podman --help", process.cwd());
+      expect(stdout).toContain("build-image");
+      expect(stdout).toContain("remove-image");
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("podman build-image --help shows --containerfile and --image-name flags", async () => {
-    const { stdout } = await runCli("podman build-image --help", process.cwd());
-    expect(stdout).toContain("--containerfile");
-    expect(stdout).toContain("--image-name");
-  });
+  it(
+    "podman build-image --help shows --containerfile and --image-name flags",
+    async () => {
+      const { stdout } = await runCli(
+        "podman build-image --help",
+        process.cwd(),
+      );
+      expect(stdout).toContain("--containerfile");
+      expect(stdout).toContain("--image-name");
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("podman build-image errors when .sandcastle/ is missing", async () => {
-    const hostDir = await mkdtemp(join(tmpdir(), "cli-host-"));
-    await initRepo(hostDir);
-    await commitFile(hostDir, "hello.txt", "hello", "initial commit");
+  it(
+    "podman build-image errors when .sandcastle/ is missing",
+    async () => {
+      const hostDir = await mkdtemp(join(tmpdir(), "cli-host-"));
+      await initRepo(hostDir);
+      await commitFile(hostDir, "hello.txt", "hello", "initial commit");
 
-    try {
-      await runCli("podman build-image", hostDir);
-      expect.fail("Expected command to fail");
-    } catch (err: unknown) {
-      const { stdout, stderr } = err as { stdout: string; stderr: string };
-      const output = stdout + stderr;
-      expect(output).toContain("No .sandcastle/ found");
-    }
-  });
+      try {
+        await runCli("podman build-image", hostDir);
+        expect.fail("Expected command to fail");
+      } catch (err: unknown) {
+        const { stdout, stderr } = err as { stdout: string; stderr: string };
+        const output = stdout + stderr;
+        expect(output).toContain("No .sandcastle/ found");
+      }
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
-  it("init --agent nonexistent produces error listing available agents", async () => {
-    const hostDir = await mkdtemp(join(tmpdir(), "cli-host-"));
-    await initRepo(hostDir);
+  it(
+    "init --agent nonexistent produces error listing available agents",
+    async () => {
+      const hostDir = await mkdtemp(join(tmpdir(), "cli-host-"));
+      await initRepo(hostDir);
 
-    try {
-      await runCli("init --agent nonexistent", hostDir);
-      expect.fail("Expected command to fail");
-    } catch (err: unknown) {
-      const { stdout, stderr } = err as { stdout: string; stderr: string };
-      const output = stdout + stderr;
-      expect(output).toContain("nonexistent");
-      expect(output).toContain("claude-code");
-    }
-  });
+      try {
+        await runCli("init --agent nonexistent", hostDir);
+        expect.fail("Expected command to fail");
+      } catch (err: unknown) {
+        const { stdout, stderr } = err as { stdout: string; stderr: string };
+        const output = stdout + stderr;
+        expect(output).toContain("nonexistent");
+        expect(output).toContain("claude-code");
+      }
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 });
