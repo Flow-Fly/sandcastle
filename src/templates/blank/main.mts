@@ -23,8 +23,13 @@ const hooks = {
   },
 };
 
+// Role-level agent config. Add more named entries as your workflow grows.
+const agents = {
+  default: claudeCode("claude-opus-4-6"),
+};
+
 await run({
-  agent: claudeCode("claude-opus-4-6"),
+  agent: agents.default,
   sandbox: docker(sandboxConfig),
   hooks,
   promptFile: "./.sandcastle/prompt.md",

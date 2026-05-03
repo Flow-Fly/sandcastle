@@ -15,6 +15,11 @@ const sandboxConfig = {
   ],
 };
 
+// Role-level agent config. Add more named entries as your workflow grows.
+const agents = {
+  worker: claudeCode("claude-sonnet-4-6"),
+};
+
 await run({
   // A name for this run, shown as a prefix in log output.
   name: "worker",
@@ -22,10 +27,8 @@ await run({
   // Sandbox provider — Docker is the default runtime.
   sandbox: docker(sandboxConfig),
 
-  // The agent provider. Pass a model string to claudeCode() — sonnet balances
-  // capability and speed for most tasks. Switch to claude-opus-4-6 for harder
-  // problems, or claude-haiku-4-5-20251001 for speed.
-  agent: claudeCode("claude-sonnet-4-6"),
+  // The named worker agent provider for this run.
+  agent: agents.worker,
 
   // Path to the prompt file. Shell expressions inside are evaluated inside the
   // sandbox at the start of each iteration, so the agent always sees fresh data.

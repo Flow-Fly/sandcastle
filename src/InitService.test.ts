@@ -308,6 +308,38 @@ describe("InitService scaffold", () => {
     expect(mainTs).toContain("run(");
   });
 
+  it("single-agent templates scaffold visible role-level agent config", async () => {
+    const blankDir = await makeDir();
+    await runScaffold(blankDir, {
+      templateName: "blank",
+      model: "claude-sonnet-4-6",
+    });
+
+    const blankMain = await readFile(
+      join(blankDir, ".sandcastle", "main.mts"),
+      "utf-8",
+    );
+    expect(blankMain).toContain("const agents = {");
+    expect(blankMain).toContain('default: claudeCode("claude-sonnet-4-6")');
+    expect(blankMain).toContain("agent: agents.default");
+
+    const simpleLoopDir = await makeDir();
+    await runScaffold(simpleLoopDir, {
+      templateName: "simple-loop",
+      agent: piAgent,
+      model: "claude-sonnet-4-6",
+    });
+
+    const simpleLoopMain = await readFile(
+      join(simpleLoopDir, ".sandcastle", "main.mts"),
+      "utf-8",
+    );
+    expect(simpleLoopMain).toContain("const agents = {");
+    expect(simpleLoopMain).toContain('worker: pi("claude-sonnet-4-6")');
+    expect(simpleLoopMain).toContain("agent: agents.worker");
+    expect(simpleLoopMain).not.toContain("claudeCode");
+  });
+
   it("blank template produces identical output to default (no template arg)", async () => {
     const dir1 = await makeDir();
     const dir2 = await makeDir();
