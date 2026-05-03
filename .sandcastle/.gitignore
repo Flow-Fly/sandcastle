@@ -1,3 +1,5 @@
 .env
-logs
-worktrees
+.gitconfig
+logs/
+worktrees/
+codex-home/

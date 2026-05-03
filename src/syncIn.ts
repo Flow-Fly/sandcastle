@@ -67,6 +67,24 @@ const execOk = (
     ),
   );
 
+const shellQuote = (value: string): string =>
+  `'${value.replace(/'/g, "'\\''")}'`;
+
+const getOptionalHostConfig = (
+  key: string,
+  cwd: string,
+): Effect.Effect<string | undefined, SyncError> =>
+  Effect.gen(function* () {
+    const result = yield* Effect.either(
+      execHost(`git config --get ${key}`, cwd),
+    );
+    if (result._tag === "Left") {
+      return undefined;
+    }
+    const value = result.right.trim();
+    return value.length > 0 ? value : undefined;
+  });
+
 /**
  * Sync a host git repo into an isolated sandbox.
  *
@@ -138,6 +156,27 @@ export const syncIn = (
         yield* execOk(handle, `git checkout "${branch}"`, {
           cwd: worktreePath,
         });
+
+        const userName = yield* getOptionalHostConfig("user.name", hostRepoDir);
+        if (userName) {
+          yield* execOk(
+            handle,
+            `git config user.name ${shellQuote(userName)}`,
+            { cwd: worktreePath },
+          );
+        }
+
+        const userEmail = yield* getOptionalHostConfig(
+          "user.email",
+          hostRepoDir,
+        );
+        if (userEmail) {
+          yield* execOk(
+            handle,
+            `git config user.email ${shellQuote(userEmail)}`,
+            { cwd: worktreePath },
+          );
+        }
 
         // Clean up sandbox temp files
         yield* Effect.tryPromise({
