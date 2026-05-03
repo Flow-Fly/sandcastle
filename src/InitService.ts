@@ -609,25 +609,31 @@ const rewriteMainTs = (
       .pipe(Effect.mapError((e) => new Error(e.message)));
   });
 
-const getCodexRoleEffort = (role: string): "medium" | "high" | undefined => {
-  if (role === "planner") return "high";
-  if (
-    role === "default" ||
-    role === "worker" ||
-    role === "implementer" ||
-    role === "reviewer" ||
-    role === "merger"
-  ) {
-    return "medium";
-  }
-  return undefined;
-};
+type CodexRoleEffort = "medium" | "high";
+
+const CODEX_ROLE_EFFORTS = [
+  ["default", "medium"],
+  ["worker", "medium"],
+  ["planner", "high"],
+  ["implementer", "medium"],
+  ["reviewer", "medium"],
+  ["merger", "medium"],
+] as const satisfies ReadonlyArray<readonly [string, CodexRoleEffort]>;
+
+const CODEX_ROLE_EFFORT_BY_ROLE = new Map<string, CodexRoleEffort>(
+  CODEX_ROLE_EFFORTS,
+);
+const CODEX_ROLE_PATTERN = CODEX_ROLE_EFFORTS.map(([role]) => role).join("|");
+const CODEX_ROLE_ASSIGNMENT_RE = new RegExp(
+  `^(\\s*)(${CODEX_ROLE_PATTERN}): ((?:sandcastle\\.)?codex\\("[^"]+")\\)`,
+  "gm",
+);
 
 const rewriteCodexRoleEffortDefaults = (content: string): string =>
   content.replace(
-    /^(\s*)(default|worker|planner|implementer|reviewer|merger): ((?:sandcastle\.)?codex\("[^"]+")\)/gm,
+    CODEX_ROLE_ASSIGNMENT_RE,
     (match, indent: string, role: string, call: string) => {
-      const effort = getCodexRoleEffort(role);
+      const effort = CODEX_ROLE_EFFORT_BY_ROLE.get(role);
       if (!effort) return match;
       return `${indent}${role}: ${call}, { effort: "${effort}" })`;
     },
