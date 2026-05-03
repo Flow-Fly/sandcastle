@@ -108,7 +108,7 @@ describe("Agent registry", () => {
     const agent = getAgent("codex");
     expect(agent).toBeDefined();
     expect(agent!.name).toBe("codex");
-    expect(agent!.defaultModel).toBe("gpt-5.4-mini");
+    expect(agent!.defaultModel).toBe("gpt-5.5");
     expect(agent!.factoryImport).toBe("codex");
     expect(agent!.dockerfileTemplate).toContain("FROM");
     expect(agent!.dockerfileTemplate).toContain("@openai/codex");
@@ -392,7 +392,7 @@ describe("InitService scaffold", () => {
       await runScaffold(dir, {
         templateName,
         agent: codexAgent,
-        model: "gpt-5.4-mini",
+        model: "gpt-5.5",
       });
 
       const mainTs = await readScaffoldedMain(dir);
@@ -403,9 +403,62 @@ describe("InitService scaffold", () => {
 
       expect(runAgentReferences, templateName).toEqual(expectedAgentReferences);
       expect(runAgentReferences, templateName).not.toContain(
-        'sandcastle.codex("gpt-5.4-mini")',
+        'sandcastle.codex("gpt-5.5")',
       );
     }
+  });
+
+  it("codex scaffolding uses GPT-5.5 with role-specific effort defaults only for codex", async () => {
+    const roleEffortsByTemplate = [
+      { templateName: "blank", roles: { default: "medium" } },
+      { templateName: "simple-loop", roles: { worker: "medium" } },
+      {
+        templateName: "sequential-reviewer",
+        roles: { implementer: "medium", reviewer: "medium" },
+      },
+      {
+        templateName: "parallel-planner",
+        roles: { planner: "high", implementer: "medium", merger: "medium" },
+      },
+      {
+        templateName: "parallel-planner-with-review",
+        roles: {
+          planner: "high",
+          implementer: "medium",
+          reviewer: "medium",
+          merger: "medium",
+        },
+      },
+    ] as const;
+
+    for (const { templateName, roles } of roleEffortsByTemplate) {
+      const dir = await makeDir();
+      await runScaffold(dir, {
+        templateName,
+        agent: codexAgent,
+        model: codexAgent.defaultModel,
+      });
+
+      const mainTs = await readScaffoldedMain(dir);
+      for (const [role, effort] of Object.entries(roles)) {
+        expect(mainTs, `${templateName}/${role}`).toMatch(
+          new RegExp(
+            `${role}: (?:sandcastle\\.)?codex\\("gpt-5\\.5", \\{ effort: "${effort}" \\}\\)`,
+          ),
+        );
+      }
+    }
+
+    const piDir = await makeDir();
+    await runScaffold(piDir, {
+      templateName: "parallel-planner",
+      agent: piAgent,
+      model: piAgent.defaultModel,
+    });
+
+    const piMainTs = await readScaffoldedMain(piDir);
+    expect(piMainTs).not.toContain("model_reasoning_effort");
+    expect(piMainTs).not.toContain("effort:");
   });
 
   it("blank template produces identical output to default (no template arg)", async () => {
@@ -804,7 +857,7 @@ describe("InitService scaffold", () => {
       join(dir, ".sandcastle", "main.mts"),
       "utf-8",
     );
-    expect(mainTs).toContain('codex("gpt-5.4-mini")');
+    expect(mainTs).toContain('codex("gpt-5.4-mini", { effort: "medium" })');
     expect(mainTs).not.toContain("claudeCode");
   });
 

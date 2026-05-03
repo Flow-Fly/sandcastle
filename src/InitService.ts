@@ -215,7 +215,7 @@ ANTHROPIC_API_KEY=`,
   {
     name: "codex",
     label: "Codex",
-    defaultModel: "gpt-5.4-mini",
+    defaultModel: "gpt-5.5",
     factoryImport: "codex",
     dockerfileTemplate: CODEX_DOCKERFILE,
     envExample: `# OpenAI API key
@@ -594,6 +594,9 @@ const rewriteMainTs = (
       factoryCallRe,
       `${agent.factoryImport}("${model}")`,
     );
+    if (agent.name === "codex") {
+      content = rewriteCodexRoleEffortDefaults(content);
+    }
 
     const usesCodexSubscription = isCodexSubscriptionAuth(agent, codexAuthMode);
     content = rewriteCodexSubscriptionPlaceholders(
@@ -605,6 +608,30 @@ const rewriteMainTs = (
       .writeFileString(mainTsPath, content)
       .pipe(Effect.mapError((e) => new Error(e.message)));
   });
+
+const getCodexRoleEffort = (role: string): "medium" | "high" | undefined => {
+  if (role === "planner") return "high";
+  if (
+    role === "default" ||
+    role === "worker" ||
+    role === "implementer" ||
+    role === "reviewer" ||
+    role === "merger"
+  ) {
+    return "medium";
+  }
+  return undefined;
+};
+
+const rewriteCodexRoleEffortDefaults = (content: string): string =>
+  content.replace(
+    /^(\s*)(default|worker|planner|implementer|reviewer|merger): ((?:sandcastle\.)?codex\("[^"]+")\)/gm,
+    (match, indent: string, role: string, call: string) => {
+      const effort = getCodexRoleEffort(role);
+      if (!effort) return match;
+      return `${indent}${role}: ${call}, { effort: "${effort}" })`;
+    },
+  );
 
 /**
  * When the user opted out of the Sandcastle label, strip ` --label Sandcastle`
