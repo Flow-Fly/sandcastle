@@ -50,6 +50,28 @@ const multiAgentTemplateCases: Array<{
   },
 ];
 
+const codexRoleEffortTemplateCases = [
+  { templateName: "blank", roles: { default: "medium" } },
+  { templateName: "simple-loop", roles: { worker: "medium" } },
+  {
+    templateName: "sequential-reviewer",
+    roles: { implementer: "medium", reviewer: "medium" },
+  },
+  {
+    templateName: "parallel-planner",
+    roles: { planner: "high", implementer: "medium", merger: "medium" },
+  },
+  {
+    templateName: "parallel-planner-with-review",
+    roles: {
+      planner: "high",
+      implementer: "medium",
+      reviewer: "medium",
+      merger: "medium",
+    },
+  },
+] as const;
+
 const runScaffold = (repoDir: string, options?: Partial<ScaffoldOptions>) =>
   Effect.runPromise(
     scaffold(repoDir, { ...defaultOptions, ...options }).pipe(
@@ -410,29 +432,7 @@ describe("InitService scaffold", () => {
   });
 
   it("codex scaffolding uses GPT-5.5 with role-specific effort defaults only for codex", async () => {
-    const roleEffortsByTemplate = [
-      { templateName: "blank", roles: { default: "medium" } },
-      { templateName: "simple-loop", roles: { worker: "medium" } },
-      {
-        templateName: "sequential-reviewer",
-        roles: { implementer: "medium", reviewer: "medium" },
-      },
-      {
-        templateName: "parallel-planner",
-        roles: { planner: "high", implementer: "medium", merger: "medium" },
-      },
-      {
-        templateName: "parallel-planner-with-review",
-        roles: {
-          planner: "high",
-          implementer: "medium",
-          reviewer: "medium",
-          merger: "medium",
-        },
-      },
-    ] as const;
-
-    for (const { templateName, roles } of roleEffortsByTemplate) {
+    for (const { templateName, roles } of codexRoleEffortTemplateCases) {
       const dir = await makeDir();
       await runScaffold(dir, {
         templateName,
@@ -476,29 +476,7 @@ describe("InitService scaffold", () => {
   });
 
   it("applies a codex model override to every generated role while preserving effort defaults", async () => {
-    const roleEffortsByTemplate = [
-      { templateName: "blank", roles: { default: "medium" } },
-      { templateName: "simple-loop", roles: { worker: "medium" } },
-      {
-        templateName: "sequential-reviewer",
-        roles: { implementer: "medium", reviewer: "medium" },
-      },
-      {
-        templateName: "parallel-planner",
-        roles: { planner: "high", implementer: "medium", merger: "medium" },
-      },
-      {
-        templateName: "parallel-planner-with-review",
-        roles: {
-          planner: "high",
-          implementer: "medium",
-          reviewer: "medium",
-          merger: "medium",
-        },
-      },
-    ] as const;
-
-    for (const { templateName, roles } of roleEffortsByTemplate) {
+    for (const { templateName, roles } of codexRoleEffortTemplateCases) {
       const dir = await makeDir();
       await runScaffold(dir, {
         templateName,

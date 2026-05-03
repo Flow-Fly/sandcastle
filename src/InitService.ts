@@ -555,11 +555,15 @@ export const rewriteAgentFactoryModelCalls = (
   factoryImport: string,
   model: string,
 ): string => {
-  const factoryCallFirstArgRe = new RegExp(
+  const factoryModelArgumentRe = new RegExp(
     `\\b${escapeRegExp(factoryImport)}\\(\\s*["'][^"']+["']`,
     "g",
   );
-  return content.replace(factoryCallFirstArgRe, `${factoryImport}("${model}"`);
+
+  return content.replace(
+    factoryModelArgumentRe,
+    () => `${factoryImport}("${model}"`,
+  );
 };
 
 /**
