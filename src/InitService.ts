@@ -348,11 +348,13 @@ export const getSandboxProvider = (
 
 export type CodexAuthMode = "api-key" | "subscription";
 
-export const listCodexAuthModes = (): Array<{
+interface CodexAuthModeEntry {
   readonly name: CodexAuthMode;
   readonly label: string;
   readonly description: string;
-}> => [
+}
+
+const CODEX_AUTH_MODES: CodexAuthModeEntry[] = [
   {
     name: "api-key",
     label: "API key",
@@ -366,18 +368,43 @@ export const listCodexAuthModes = (): Array<{
   },
 ];
 
-const sandboxProviderFactoryImport = (
-  sandboxProvider: SandboxProviderEntry,
-): string => sandboxProvider.name;
-
-const sandboxProviderImportPath = (
-  sandboxProvider: SandboxProviderEntry,
-): string => `@ai-hero/sandcastle/sandboxes/${sandboxProvider.name}`;
+export const listCodexAuthModes = (): CodexAuthModeEntry[] => [
+  ...CODEX_AUTH_MODES,
+];
 
 const isCodexSubscriptionAuth = (
   agent: AgentEntry,
   codexAuthMode: CodexAuthMode,
 ): boolean => agent.name === "codex" && codexAuthMode === "subscription";
+
+const getEnvNextStep = (options?: {
+  readonly agent?: AgentEntry;
+  readonly codexAuthMode?: CodexAuthMode;
+}): string => {
+  if (
+    options?.agent?.name === "codex" &&
+    options.codexAuthMode === "subscription"
+  ) {
+    return "Set any required backlog manager env vars in .sandcastle/.env (see .sandcastle/.env.example). Codex subscription auth uses your host `codex login` session";
+  }
+
+  return "Set the required env vars in .sandcastle/.env (see .sandcastle/.env.example)";
+};
+
+const getClaudeSubscriptionNote = (options?: {
+  readonly agent?: AgentEntry;
+}): string[] => {
+  if (
+    options?.agent?.name !== undefined &&
+    options.agent.name !== "claude-code"
+  ) {
+    return [];
+  }
+
+  return [
+    "   If you want to use your Claude subscription instead of an API key, see https://github.com/mattpocock/sandcastle/issues/191",
+  ];
+};
 
 // ---------------------------------------------------------------------------
 // Next steps
@@ -391,17 +418,8 @@ export function getNextStepsLines(
     readonly codexAuthMode?: CodexAuthMode;
   },
 ): string[] {
-  const envStep =
-    options?.agent?.name === "codex" &&
-    options?.codexAuthMode === "subscription"
-      ? "Set any required backlog manager env vars in .sandcastle/.env (see .sandcastle/.env.example). Codex subscription auth uses your host `codex login` session"
-      : "Set the required env vars in .sandcastle/.env (see .sandcastle/.env.example)";
-  const claudeSubscriptionNote =
-    options?.agent?.name === undefined || options.agent.name === "claude-code"
-      ? [
-          "   If you want to use your Claude subscription instead of an API key, see https://github.com/mattpocock/sandcastle/issues/191",
-        ]
-      : [];
+  const envStep = getEnvNextStep(options);
+  const claudeSubscriptionNote = getClaudeSubscriptionNote(options);
 
   if (template === "blank") {
     return [
@@ -496,6 +514,39 @@ const copyTemplateFiles = (
     );
   });
 
+const rewriteSandboxProvider = (
+  content: string,
+  sandboxProvider: SandboxProviderEntry,
+): string => {
+  const factoryImport = sandboxProvider.name;
+  const importPath = `@ai-hero/sandcastle/sandboxes/${sandboxProvider.name}`;
+
+  return content
+    .replace(
+      /import \{ docker \} from "@ai-hero\/sandcastle\/sandboxes\/docker";/,
+      `import { ${factoryImport} } from "${importPath}";`,
+    )
+    .replace(/\bdocker\(/g, `${factoryImport}(`);
+};
+
+const rewriteCodexSubscriptionPlaceholders = (
+  content: string,
+  usesCodexSubscription: boolean,
+): string =>
+  content
+    .replace(
+      /\/\* {{SANDBOX_ENV_ENTRIES}} \*\//g,
+      usesCodexSubscription ? CODEX_SUBSCRIPTION_SANDBOX_ENV_ENTRY : "",
+    )
+    .replace(
+      /\/\* {{SANDBOX_MOUNT_ENTRIES}} \*\//g,
+      usesCodexSubscription ? CODEX_SUBSCRIPTION_SANDBOX_MOUNT_ENTRY : "",
+    )
+    .replace(
+      /\/\* {{CODEX_AUTH_READY_HOOK}} \*\//g,
+      usesCodexSubscription ? CODEX_SUBSCRIPTION_READY_HOOK : "",
+    );
+
 /**
  * Replace the agent factory import and call in a scaffolded main.ts.
  *
@@ -533,12 +584,7 @@ const rewriteMainTs = (
     // and all factory calls with the correct model.
     // Templates always use claudeCode as the placeholder factory.
     content = content.replace(/\bclaudeCode\b/g, agent.factoryImport);
-    const sandboxFactoryImport = sandboxProviderFactoryImport(sandboxProvider);
-    content = content.replace(
-      /import \{ docker \} from "@ai-hero\/sandcastle\/sandboxes\/docker";/,
-      `import { ${sandboxFactoryImport} } from "${sandboxProviderImportPath(sandboxProvider)}";`,
-    );
-    content = content.replace(/\bdocker\(/g, `${sandboxFactoryImport}(`);
+    content = rewriteSandboxProvider(content, sandboxProvider);
     // Replace model strings in factory calls: factoryImport("any-model")
     const factoryCallRe = new RegExp(
       `${agent.factoryImport}\\(["']([^"']+)["']\\)`,
@@ -550,19 +596,10 @@ const rewriteMainTs = (
     );
 
     const usesCodexSubscription = isCodexSubscriptionAuth(agent, codexAuthMode);
-    content = content
-      .replace(
-        /\/\* {{SANDBOX_ENV_ENTRIES}} \*\//g,
-        usesCodexSubscription ? CODEX_SUBSCRIPTION_SANDBOX_ENV_ENTRY : "",
-      )
-      .replace(
-        /\/\* {{SANDBOX_MOUNT_ENTRIES}} \*\//g,
-        usesCodexSubscription ? CODEX_SUBSCRIPTION_SANDBOX_MOUNT_ENTRY : "",
-      )
-      .replace(
-        /\/\* {{CODEX_AUTH_READY_HOOK}} \*\//g,
-        usesCodexSubscription ? CODEX_SUBSCRIPTION_READY_HOOK : "",
-      );
+    content = rewriteCodexSubscriptionPlaceholders(
+      content,
+      usesCodexSubscription,
+    );
 
     yield* fs
       .writeFileString(mainTsPath, content)
@@ -707,6 +744,26 @@ const detectMainFilename = (
     }
   });
 
+const getEnvExampleContent = (
+  agent: AgentEntry,
+  backlogManager: BacklogManagerEntry,
+  usesCodexSubscription: boolean,
+): string => {
+  const agentEnvExample = usesCodexSubscription
+    ? CODEX_SUBSCRIPTION_ENV_EXAMPLE
+    : agent.envExample;
+  const envExampleParts = [agentEnvExample];
+
+  if (backlogManager.envExample) {
+    envExampleParts.push(backlogManager.envExample);
+  }
+
+  return envExampleParts.join("\n") + "\n";
+};
+
+const getGitignoreContent = (usesCodexSubscription: boolean): string =>
+  GITIGNORE + (usesCodexSubscription ? CODEX_SUBSCRIPTION_GITIGNORE : "");
+
 export const scaffold = (
   repoDir: string,
   options: ScaffoldOptions,
@@ -744,14 +801,11 @@ export const scaffold = (
 
     const templateDir = yield* getTemplateDir(templateName);
 
-    // Build .env.example from agent + backlog manager env blocks
-    const envExampleParts = [
-      usesCodexSubscription ? CODEX_SUBSCRIPTION_ENV_EXAMPLE : agent.envExample,
-    ];
-    if (backlogManager.envExample) {
-      envExampleParts.push(backlogManager.envExample);
-    }
-    const envExampleContent = envExampleParts.join("\n") + "\n";
+    const envExampleContent = getEnvExampleContent(
+      agent,
+      backlogManager,
+      usesCodexSubscription,
+    );
 
     yield* Effect.all(
       [
@@ -764,8 +818,7 @@ export const scaffold = (
         fs
           .writeFileString(
             join(configDir, ".gitignore"),
-            GITIGNORE +
-              (usesCodexSubscription ? CODEX_SUBSCRIPTION_GITIGNORE : ""),
+            getGitignoreContent(usesCodexSubscription),
           )
           .pipe(Effect.mapError((e) => new Error(e.message))),
         fs

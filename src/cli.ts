@@ -36,6 +36,7 @@ import { ConfigDirError, InitError } from "./errors.js";
 
 const require = createRequire(import.meta.url);
 const VERSION = (require("../package.json") as { version: string }).version;
+type OptionalText = import("effect").Option.Option<string>;
 
 // --- Shared options ---
 
@@ -44,10 +45,8 @@ const imageNameOption = Options.text("image-name").pipe(
   Options.optional,
 );
 
-const resolveImageName = (
-  cliFlag: import("effect").Option.Option<string>,
-  cwd: string,
-): string => (cliFlag._tag === "Some" ? cliFlag.value : defaultImageName(cwd));
+const resolveImageName = (cliFlag: OptionalText, cwd: string): string =>
+  cliFlag._tag === "Some" ? cliFlag.value : defaultImageName(cwd);
 
 // --- Config directory check ---
 
@@ -112,6 +111,60 @@ const resolveCodexAuthMode = (
     }),
   );
 };
+
+const promptCodexAuthMode = (): Effect.Effect<CodexAuthMode, InitError> =>
+  Effect.gen(function* () {
+    const selected = yield* Effect.promise(() =>
+      clack.select({
+        message: "Select Codex auth mode:",
+        initialValue: "api-key",
+        options: listCodexAuthModes().map((m) => ({
+          value: m.name,
+          label: m.label,
+          hint: m.description,
+        })),
+      }),
+    );
+
+    if (clack.isCancel(selected)) {
+      yield* Effect.fail(
+        new InitError({
+          message: "Codex auth mode selection cancelled.",
+        }),
+      );
+    }
+
+    return selected as CodexAuthMode;
+  });
+
+const resolveSelectedCodexAuthMode = (
+  selectedAgent: AgentEntry,
+  agentFlag: OptionalText,
+  codexAuth: OptionalText,
+): Effect.Effect<CodexAuthMode, InitError> =>
+  Effect.gen(function* () {
+    if (selectedAgent.name !== "codex") {
+      if (codexAuth._tag === "Some") {
+        yield* Effect.fail(
+          new InitError({
+            message: "--codex-auth can only be used with --agent codex",
+          }),
+        );
+      }
+
+      return "api-key";
+    }
+
+    if (codexAuth._tag === "Some") {
+      return yield* resolveCodexAuthMode(codexAuth.value);
+    }
+
+    if (agentFlag._tag === "None") {
+      return yield* promptCodexAuthMode();
+    }
+
+    return "api-key";
+  });
 
 const initCommand = Command.make(
   "init",
@@ -188,39 +241,11 @@ const initCommand = Command.make(
           ? modelFlag.value
           : selectedAgent.defaultModel;
 
-      let selectedCodexAuthMode: CodexAuthMode = "api-key";
-      if (selectedAgent.name === "codex") {
-        if (codexAuth._tag === "Some") {
-          selectedCodexAuthMode = yield* resolveCodexAuthMode(codexAuth.value);
-        } else if (agentFlag._tag === "None") {
-          const codexAuthModes = listCodexAuthModes();
-          const selected = yield* Effect.promise(() =>
-            clack.select({
-              message: "Select Codex auth mode:",
-              initialValue: "api-key",
-              options: codexAuthModes.map((m) => ({
-                value: m.name,
-                label: m.label,
-                hint: m.description,
-              })),
-            }),
-          );
-          if (clack.isCancel(selected)) {
-            yield* Effect.fail(
-              new InitError({
-                message: "Codex auth mode selection cancelled.",
-              }),
-            );
-          }
-          selectedCodexAuthMode = selected as CodexAuthMode;
-        }
-      } else if (codexAuth._tag === "Some") {
-        yield* Effect.fail(
-          new InitError({
-            message: "--codex-auth can only be used with --agent codex",
-          }),
-        );
-      }
+      const selectedCodexAuthMode = yield* resolveSelectedCodexAuthMode(
+        selectedAgent,
+        agentFlag,
+        codexAuth,
+      );
 
       // Resolve sandbox provider: interactive select (no default — user must choose)
       const sandboxProviders = listSandboxProviders();
