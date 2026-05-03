@@ -102,6 +102,81 @@ const execSandbox = (
       }),
   });
 
+const splitLines = (value: string): string[] =>
+  value
+    .trim()
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+const getHostCommitShas = (
+  hostRepoDir: string,
+): Effect.Effect<Set<string>, SyncError> =>
+  execHost("git rev-list HEAD", hostRepoDir).pipe(
+    Effect.map((stdout) => new Set(splitLines(stdout))),
+  );
+
+const getHostPatchIds = (
+  hostRepoDir: string,
+): Effect.Effect<Set<string>, SyncError> =>
+  execHost(
+    'git rev-list HEAD | while read sha; do git show --format=medium --patch "$sha" | git patch-id --stable; done',
+    hostRepoDir,
+  ).pipe(
+    Effect.map(
+      (stdout) =>
+        new Set(
+          splitLines(stdout)
+            .map((line) => line.split(/\s+/)[0])
+            .filter((patchId): patchId is string => !!patchId),
+        ),
+    ),
+  );
+
+const getPatchId = (
+  handle: IsolatedSandboxHandle,
+  worktreePath: string,
+  commitSha: string,
+): Effect.Effect<string | undefined, SyncError> =>
+  execSandbox(
+    handle,
+    `git show --format=medium --patch "${commitSha}" | git patch-id --stable`,
+    { cwd: worktreePath },
+  ).pipe(
+    Effect.map((result) => {
+      if (result.exitCode !== 0) return undefined;
+      const [line] = splitLines(result.stdout);
+      return line?.split(/\s+/)[0];
+    }),
+  );
+
+const getSandboxCommitsToSync = (
+  hostRepoDir: string,
+  handle: IsolatedSandboxHandle,
+  worktreePath: string,
+): Effect.Effect<string[], SyncError> =>
+  Effect.gen(function* () {
+    const hostCommitShas = yield* getHostCommitShas(hostRepoDir);
+    const hostPatchIds = yield* getHostPatchIds(hostRepoDir);
+    const sandboxCommits = splitLines(
+      (yield* execOk(handle, "git rev-list --reverse HEAD", {
+        cwd: worktreePath,
+      })).stdout,
+    );
+
+    const commitsToSync: string[] = [];
+    for (const commitSha of sandboxCommits) {
+      if (hostCommitShas.has(commitSha)) continue;
+
+      const patchId = yield* getPatchId(handle, worktreePath, commitSha);
+      if (patchId && hostPatchIds.has(patchId)) continue;
+
+      commitsToSync.push(commitSha);
+    }
+
+    return commitsToSync;
+  });
+
 /**
  * Check if a patch file is empty or header-only.
  * Merge commits produce patches with headers but no diff content.
@@ -214,6 +289,11 @@ export const syncOut = (
 
     // Save committed patches
     if (hasCommits) {
+      const commitsToSync = yield* getSandboxCommitsToSync(
+        hostRepoDir,
+        handle,
+        worktreePath,
+      );
       const mkTempResult = yield* execOk(
         handle,
         "mktemp -d -t sandcastle-patches-XXXXXX",
@@ -221,11 +301,13 @@ export const syncOut = (
       const sandboxPatchDir = mkTempResult.stdout.trim();
 
       try {
-        yield* execOk(
-          handle,
-          `git format-patch "${hostHead}..HEAD" -o "${sandboxPatchDir}"`,
-          { cwd: worktreePath },
-        );
+        for (const [index, commitSha] of commitsToSync.entries()) {
+          yield* execOk(
+            handle,
+            `git format-patch --start-number ${index + 1} -1 "${commitSha}" -o "${sandboxPatchDir}"`,
+            { cwd: worktreePath },
+          );
+        }
 
         const lsResult = yield* execOk(handle, `ls -1 "${sandboxPatchDir}"`);
         const patchNames = lsResult.stdout
