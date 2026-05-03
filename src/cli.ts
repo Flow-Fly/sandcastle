@@ -98,6 +98,21 @@ const codexAuthOption = Options.text("codex-auth").pipe(
   Options.optional,
 );
 
+const resolveCodexAuthMode = (
+  value: string,
+): Effect.Effect<CodexAuthMode, InitError> => {
+  const modes = listCodexAuthModes();
+  const mode = modes.find((m) => m.name === value);
+  if (mode) return Effect.succeed(mode.name);
+
+  const names = modes.map((m) => m.name).join(", ");
+  return Effect.fail(
+    new InitError({
+      message: `Unknown Codex auth mode "${value}". Available: ${names}`,
+    }),
+  );
+};
+
 const initCommand = Command.make(
   "init",
   {
@@ -175,20 +190,10 @@ const initCommand = Command.make(
 
       let selectedCodexAuthMode: CodexAuthMode = "api-key";
       if (selectedAgent.name === "codex") {
-        const codexAuthModes = listCodexAuthModes();
         if (codexAuth._tag === "Some") {
-          const valid = codexAuthModes.find((m) => m.name === codexAuth.value);
-          if (!valid) {
-            const names = codexAuthModes.map((m) => m.name).join(", ");
-            yield* Effect.fail(
-              new InitError({
-                message: `Unknown Codex auth mode "${codexAuth.value}". Available: ${names}`,
-              }),
-            );
-          } else {
-            selectedCodexAuthMode = valid.name;
-          }
+          selectedCodexAuthMode = yield* resolveCodexAuthMode(codexAuth.value);
         } else if (agentFlag._tag === "None") {
+          const codexAuthModes = listCodexAuthModes();
           const selected = yield* Effect.promise(() =>
             clack.select({
               message: "Select Codex auth mode:",

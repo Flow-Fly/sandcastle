@@ -13,6 +13,20 @@ worktrees/
 const CODEX_SUBSCRIPTION_GITIGNORE = `codex-home/
 `;
 
+const CODEX_SUBSCRIPTION_ENV_EXAMPLE = `# Codex subscription auth
+# Run \`codex login\` on your host machine first. Sandcastle will mount ~/.codex/auth.json read-only
+# and copy it into a sandbox-local CODEX_HOME at startup.`;
+
+const CODEX_SUBSCRIPTION_SANDBOX_ENV_ENTRY = `CODEX_HOME: "/home/agent/workspace/.sandcastle/codex-home",`;
+
+const CODEX_SUBSCRIPTION_SANDBOX_MOUNT_ENTRY = `{
+    hostPath: "~/.codex/auth.json",
+    sandboxPath: "/mnt/codex-auth/auth.json",
+    readonly: true,
+  },`;
+
+const CODEX_SUBSCRIPTION_READY_HOOK = `{ command: 'mkdir -p "$CODEX_HOME" && cp /mnt/codex-auth/auth.json "$CODEX_HOME/auth.json"' },`;
+
 export interface TemplateMetadata {
   name: string;
   description: string;
@@ -360,6 +374,11 @@ const sandboxProviderImportPath = (
   sandboxProvider: SandboxProviderEntry,
 ): string => `@ai-hero/sandcastle/sandboxes/${sandboxProvider.name}`;
 
+const isCodexSubscriptionAuth = (
+  agent: AgentEntry,
+  codexAuthMode: CodexAuthMode,
+): boolean => agent.name === "codex" && codexAuthMode === "subscription";
+
 // ---------------------------------------------------------------------------
 // Next steps
 // ---------------------------------------------------------------------------
@@ -530,26 +549,19 @@ const rewriteMainTs = (
       `${agent.factoryImport}("${model}")`,
     );
 
-    const usesCodexSubscription =
-      agent.name === "codex" && codexAuthMode === "subscription";
+    const usesCodexSubscription = isCodexSubscriptionAuth(agent, codexAuthMode);
     content = content
       .replace(
         /\/\* {{SANDBOX_ENV_ENTRIES}} \*\//g,
-        usesCodexSubscription
-          ? `CODEX_HOME: "/home/agent/workspace/.sandcastle/codex-home",`
-          : "",
+        usesCodexSubscription ? CODEX_SUBSCRIPTION_SANDBOX_ENV_ENTRY : "",
       )
       .replace(
         /\/\* {{SANDBOX_MOUNT_ENTRIES}} \*\//g,
-        usesCodexSubscription
-          ? `{\n    hostPath: "~/.codex/auth.json",\n    sandboxPath: "/mnt/codex-auth/auth.json",\n    readonly: true,\n  },`
-          : "",
+        usesCodexSubscription ? CODEX_SUBSCRIPTION_SANDBOX_MOUNT_ENTRY : "",
       )
       .replace(
         /\/\* {{CODEX_AUTH_READY_HOOK}} \*\//g,
-        usesCodexSubscription
-          ? `{ command: 'mkdir -p "$CODEX_HOME" && cp /mnt/codex-auth/auth.json "$CODEX_HOME/auth.json"' },`
-          : "",
+        usesCodexSubscription ? CODEX_SUBSCRIPTION_READY_HOOK : "",
       );
 
     yield* fs
@@ -711,8 +723,7 @@ export const scaffold = (
     } = options;
     const fs = yield* FileSystem.FileSystem;
     const configDir = join(repoDir, ".sandcastle");
-    const usesCodexSubscription =
-      agent.name === "codex" && codexAuthMode === "subscription";
+    const usesCodexSubscription = isCodexSubscriptionAuth(agent, codexAuthMode);
 
     const exists = yield* fs
       .exists(configDir)
@@ -735,11 +746,7 @@ export const scaffold = (
 
     // Build .env.example from agent + backlog manager env blocks
     const envExampleParts = [
-      usesCodexSubscription
-        ? `# Codex subscription auth
-# Run \`codex login\` on your host machine first. Sandcastle will mount ~/.codex/auth.json read-only
-# and copy it into a sandbox-local CODEX_HOME at startup.`
-        : agent.envExample,
+      usesCodexSubscription ? CODEX_SUBSCRIPTION_ENV_EXAMPLE : agent.envExample,
     ];
     if (backlogManager.envExample) {
       envExampleParts.push(backlogManager.envExample);
