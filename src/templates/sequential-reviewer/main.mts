@@ -1,10 +1,10 @@
 // Sequential Reviewer — implement-then-review loop
 //
 // This template drives a two-phase workflow per issue:
-//   Phase 1 (Implement): A sonnet agent picks an open GitHub issue, works on it
-//                        on a dedicated branch, commits the changes, and signals
-//                        completion.
-//   Phase 2 (Review):    A second sonnet agent reviews the branch diff and either
+//   Phase 1 (Implement): The implementer agent picks an open GitHub issue,
+//                        works on it on a dedicated branch, commits the changes,
+//                        and signals completion.
+//   Phase 2 (Review):    The reviewer agent reviews the branch diff and either
 //                        approves it or makes corrections directly on the branch.
 //
 // The outer loop repeats up to MAX_ITERATIONS times, processing one issue per
