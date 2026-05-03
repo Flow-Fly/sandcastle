@@ -386,6 +386,57 @@ describe("InitService scaffold", () => {
     }
   });
 
+  it("multi-agent template runs only reference named agent slots", async () => {
+    const cases: Array<{
+      templateName: string;
+      expectedAgentReferences: string[];
+    }> = [
+      {
+        templateName: "sequential-reviewer",
+        expectedAgentReferences: ["agents.implementer", "agents.reviewer"],
+      },
+      {
+        templateName: "parallel-planner",
+        expectedAgentReferences: [
+          "agents.planner",
+          "agents.implementer",
+          "agents.merger",
+        ],
+      },
+      {
+        templateName: "parallel-planner-with-review",
+        expectedAgentReferences: [
+          "agents.planner",
+          "agents.implementer",
+          "agents.reviewer",
+          "agents.merger",
+        ],
+      },
+    ];
+
+    for (const { templateName, expectedAgentReferences } of cases) {
+      const dir = await makeDir();
+      await runScaffold(dir, {
+        templateName,
+        agent: codexAgent,
+        model: "gpt-5.4-mini",
+      });
+
+      const mainTs = await readFile(
+        join(dir, ".sandcastle", "main.mts"),
+        "utf-8",
+      );
+      const runAgentReferences = [...mainTs.matchAll(/agent: ([^,\n]+)/g)].map(
+        (match) => match[1],
+      );
+
+      expect(runAgentReferences, templateName).toEqual(expectedAgentReferences);
+      expect(runAgentReferences, templateName).not.toContain(
+        'sandcastle.codex("gpt-5.4-mini")',
+      );
+    }
+  });
+
   it("blank template produces identical output to default (no template arg)", async () => {
     const dir1 = await makeDir();
     const dir2 = await makeDir();
